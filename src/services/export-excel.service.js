@@ -11,13 +11,12 @@
 // Export Excel d'un rapport hebdomadaire, au format du classeur de reference Indicateurs.xlsx :
 //  - onglet « Autonomie » : depots interieurs, synthese interieure, depots exterieurs, synthese exterieure
 //  - onglet « Treso »     : situation de la tresorerie (N, N-1, variation, tendance)
+//  - onglets « Veille marché », « Veille géopolitique » et « Ventes marketeurs » : annexes du rapport,
+//    meme contenu et meme ordre que le PDF
 // Les valeurs sont celles calculees par l'application (meme calcul que l'ecran et le PDF) ;
 // les cellules derivees sont ecrites en formules pour que le classeur reste exploitable.
 const ExcelJS = require('exceljs');
 const { RapportHebdo } = require('../models');
-const { getAutonomie } = require('./autonomie.service');
-const { getTresorerie } = require('./tresorerie.service');
-const { getReporting } = require('./reporting.service');
 
 const VERT_SONABHY = 'FF116810';
 const GRIS = 'FFF2F2F2';
@@ -538,10 +537,120 @@ function feuilleEncours(wb, rapport, e) {
   ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
 }
 
+// ─────────────────────────────── Onglet Veille marche (annexe du rapport)
+// Indicateurs renseignes cette semaine : valeur N, N-1, variation (formule), tendance.
+// Comme dans le PDF : une hausse est defavorable (rouge), une baisse favorable (vert).
+function feuilleVeilleMarche(wb, rapport, indicateurs, precedent) {
+  const ws = wb.addWorksheet('Veille marché', { views: [{ showGridLines: false }] });
+  [46, 18, 18, 13, 13, 30].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  titre(ws, 'A1:F1', 'VEILLE MARCHÉ PÉTROLIER');
+  ws.getRow(1).height = 25.5;
+  ['Indicateur', `Semaine ${rapport.semaine_iso}`, precedent ? `Semaine ${precedent.semaine_iso} (N-1)` : 'Semaine précédente', 'Variation', 'Tendance', 'Source']
+    .forEach((x, i) => entete(ws.getCell(3, i + 1), x));
+  ws.getRow(3).height = 30;
+  if (!indicateurs.length) {
+    ws.getCell('A4').value = 'Aucun indicateur renseigné cette semaine.';
+    ws.getCell('A4').font = { italic: true, color: { argb: 'FF808080' } };
+    return;
+  }
+  indicateurs.forEach((x, k) => {
+    const r = 4 + k;
+    const gris = k % 2 === 0;
+    valeur(ws.getCell(r, 1), `${x.libelle}${x.unite ? ` (${x.unite})` : ''}`, null, { gris });
+    valeur(ws.getCell(r, 2), x.prix_n, '#,##0.###', { gris });
+    valeur(ws.getCell(r, 3), x.prix_n1 ?? '-', '#,##0.###', { gris });
+    valeur(ws.getCell(r, 4), formule(`IFERROR((B${r}-C${r})/C${r},"-")`, x.variation ?? '-'), '+0.00%;-0.00%;0.00%', { gris });
+    const t = x.tendance === 'hausse' ? '▲ Hausse' : x.tendance === 'baisse' ? '▼ Baisse' : x.tendance === 'stable' ? '→ Stable' : '-';
+    valeur(ws.getCell(r, 5), t, null, { gris });
+    ws.getCell(r, 5).alignment = { horizontal: 'center' };
+    if (x.favorable === true) colorer(ws.getCell(r, 5), 'vert');
+    if (x.favorable === false) colorer(ws.getCell(r, 5), 'rouge');
+    valeur(ws.getCell(r, 6), x.source || '', null, { gris });
+  });
+  const n = 4 + indicateurs.length + 1;
+  ws.getCell(n, 1).value = 'Seuls les indicateurs renseignés cette semaine figurent au rapport. Hausse en rouge, baisse en vert.';
+  ws.getCell(n, 1).font = { italic: true, size: 9, color: { argb: 'FF808080' } };
+  ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+}
+
+// ─────────────────────────────── Onglet Veille geopolitique (annexe du rapport)
+function feuilleVeilleGeo(wb, zones) {
+  const ws = wb.addWorksheet('Veille géopolitique', { views: [{ showGridLines: false }] });
+  [26, 60, 60, 12].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  titre(ws, 'A1:D1', 'VEILLE GÉOPOLITIQUE');
+  ws.getRow(1).height = 25.5;
+  ['Zone', 'Événement', "Impact sur l'approvisionnement", 'Risque'].forEach((x, i) => entete(ws.getCell(3, i + 1), x));
+  ws.getRow(3).height = 24;
+  if (!zones.length) {
+    ws.getCell('A4').value = 'Aucune zone renseignée cette semaine.';
+    ws.getCell('A4').font = { italic: true, color: { argb: 'FF808080' } };
+    return;
+  }
+  const RISQUES = { ELEVE: ['Élevé', 'rouge'], MOYEN: ['Moyen', 'jaune'], FAIBLE: ['Faible', 'vert'] };
+  zones.forEach((z, k) => {
+    const r = 4 + k;
+    const gris = k % 2 === 0;
+    valeur(ws.getCell(r, 1), z.zone, null, { gris, gras: true });
+    valeur(ws.getCell(r, 2), z.evenement || '', null, { gris });
+    valeur(ws.getCell(r, 3), z.impact || '', null, { gris });
+    const [lib, couleur] = RISQUES[z.niveau_risque] || ['', null];
+    valeur(ws.getCell(r, 4), lib, null, { gris });
+    if (couleur) colorer(ws.getCell(r, 4), couleur);
+    [1, 2, 3].forEach(c => { ws.getCell(r, c).alignment = { vertical: 'top', wrapText: true }; });
+    ws.getCell(r, 4).alignment = { horizontal: 'center', vertical: 'top' };
+  });
+  ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+}
+
+// ─────────────────────────────── Onglet Ventes marketeurs (annexe « Sorties volumes par marketeur »)
+// Une ligne par marketeur ayant au moins une vente ; totaux par produit et par marketeur en formules.
+function feuilleVentesMarketeurs(wb, rapport, a) {
+  const ws = wb.addWorksheet('Ventes marketeurs', { views: [{ showGridLines: false, state: 'frozen', xSplit: 1, ySplit: 3 }] });
+  const produits = a.produits;
+  const dernier = produits.length + 2;
+  ws.getColumn(1).width = 34;
+  for (let c = 2; c <= dernier; c++) ws.getColumn(c).width = 14;
+  titre(ws, `A1:${col(dernier)}1`, `SORTIES VOLUMES PAR MARKETEUR – SEMAINE ${rapport.semaine_iso} (du ${jjmm(rapport.date_debut)} au ${jjmm(rapport.date_fin)})`);
+  ws.getRow(1).height = 25.5;
+  entete(ws.getCell(3, 1), 'CLIENTS');
+  produits.forEach((p, i) => entete(ws.getCell(3, 2 + i), LIBELLES[p] || p));
+  entete(ws.getCell(3, dernier), 'TOTAUX');
+  ws.getRow(3).height = 24;
+  if (!a.marketeurs.length) {
+    ws.getCell('A4').value = 'Aucune vente saisie pour ce rapport.';
+    ws.getCell('A4').font = { italic: true, color: { argb: 'FF808080' } };
+    return;
+  }
+  const debut = 4;
+  a.marketeurs.forEach((m, k) => {
+    const r = debut + k;
+    const gris = k % 2 === 0;
+    valeur(ws.getCell(r, 1), m.libelle, null, { gris, gras: true });
+    produits.forEach((p, i) => {
+      const q = a.ventesMatrix?.[m.id]?.[p] || 0;
+      valeur(ws.getCell(r, 2 + i), q || null, FMT_ENTIER, { gris });
+    });
+    const total = produits.reduce((t, p) => t + (a.ventesMatrix?.[m.id]?.[p] || 0), 0);
+    valeur(ws.getCell(r, dernier), formule(`SUM(B${r}:${col(dernier - 1)}${r})`, total), FMT_ENTIER, { gris, gras: true });
+  });
+  const fin = debut + a.marketeurs.length - 1;
+  const t = fin + 1;
+  valeur(ws.getCell(t, 1), 'TOTAUX', null, { gras: true });
+  produits.forEach((p, i) => {
+    const c = col(2 + i);
+    valeur(ws.getCell(t, 2 + i), formule(`SUM(${c}${debut}:${c}${fin})`, a.ventesTotauxMap?.[p] || 0), FMT_ENTIER, { gras: true });
+  });
+  valeur(ws.getCell(t, dernier), formule(`SUM(${col(dernier)}${debut}:${col(dernier)}${fin})`, a.totalVentes || 0), FMT_ENTIER, { gras: true });
+  for (let c = 1; c <= dernier; c++) fill(ws.getCell(t, c), 'FFE2F0D9');
+  ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: '3:3' };
+}
+
 const exporterRapport = async (rapportId) => {
   const rapport = await RapportHebdo.findOne({ where: { id: rapportId, del: 0 } });
   if (!rapport) throw { status: 404, message: 'Rapport introuvable.' };
-  const [autonomie, tresorerie, reporting] = await Promise.all([getAutonomie(rapport), getTresorerie(rapport), getReporting(rapport)]);
+  // Meme calcul que l'apercu et le PDF : autonomie, tresorerie, reporting (veilles comprises) et ventes
+  const apercu = await require('./rapports.service').getApercu(rapportId);
+  const { autonomie, tresorerie, reporting } = apercu;
 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'MICA – SONABHY';
@@ -552,6 +661,10 @@ const exporterRapport = async (rapportId) => {
   feuilleAutonomie(wb, rapport, autonomie);
   feuilleTresorerie(wb, rapport, tresorerie);
   feuilleEncours(wb, rapport, reporting.encours);
+  // Annexes, dans l'ordre du rapport PDF
+  feuilleVeilleMarche(wb, rapport, reporting.veille_marche || [], tresorerie.rapport_precedent);
+  feuilleVeilleGeo(wb, reporting.veille_geopolitique || []);
+  feuilleVentesMarketeurs(wb, rapport, apercu);
   return {
     buffer: await wb.xlsx.writeBuffer(),
     filename: `MICA_Indicateurs_S${String(rapport.semaine_iso).padStart(2, '0')}_${rapport.annee}.xlsx`,

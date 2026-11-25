@@ -12,6 +12,18 @@ partagent le même numéro majeur.mineur ; le correctif avance séparément quan
 Changer de version : `npm version correctif|mineur|majeur` (ou `npm version 2.1.0`), puis
 `git push --follow-tags`.
 
+## [2.4.1] – 24/11/2026
+
+### Correction – Export Excel du rapport hebdomadaire
+- Trois annexes du rapport manquaient dans le fichier Excel ; elles sont ajoutées, avec le même contenu et
+  le même ordre que le PDF :
+  - onglet **Veille marché** : indicateurs renseignés, semaine N et N-1, variation (formule), tendance
+    (hausse en rouge, baisse en vert), source ;
+  - onglet **Veille géopolitique** : zone, événement, impact sur l'approvisionnement, niveau de risque ;
+  - onglet **Ventes marketeurs** (sorties volumes par marketeur) : quantités par produit, totaux par
+    marketeur et par produit en formules.
+- L'export s'appuie désormais sur le même calcul que l'aperçu et le PDF (`getApercu`).
+
 ## [2.4.0] – 17/11/2026
 
 ### Sessions actives
