@@ -12,6 +12,16 @@ partagent le même numéro majeur.mineur ; le correctif avance séparément quan
 Changer de version : `npm version correctif|mineur|majeur` (ou `npm version 2.1.0`), puis
 `git push --follow-tags`.
 
+## [2.5.0] – 26/11/2026
+
+### Veille marché : semaine N-1 reprise automatiquement
+- La colonne « Semaine N-1 » reprend les prix de la semaine N saisis dans le rapport précédent ;
+  les utilisateurs ne saisissent plus que la semaine N.
+- Un utilisateur ne peut pas modifier un N-1 repris (la valeur envoyée est ignorée) ; un administrateur
+  peut le corriger, et sa correction est conservée lors des enregistrements suivants.
+- Sans prix la semaine précédente (nouvel indicateur, première semaine), la case N-1 reste à saisir.
+- Rapport PDF et export Excel : à défaut de N-1 enregistré, le prix N de la semaine précédente est utilisé.
+
 ## [2.4.1] – 24/11/2026
 
 ### Correction – Export Excel du rapport hebdomadaire

@@ -115,17 +115,19 @@ function dettes(treso) {
 // Veilles de la semaine (derniere saisie) : indicateurs de prix renseignes (semaine N differente de zero)
 // et zones geopolitiques renseignees ; une hausse de prix est defavorable
 async function veilles(rapport) {
-  const { INDICATEURS_DEF } = require('./veilleMarche.service');
+  const { INDICATEURS_DEF, prixPrecedents } = require('./veilleMarche.service');
   const { ZONES_DEF } = require('./veilleGeo.service');
-  const [marche, geo] = await Promise.all([
+  const [marche, geo, repris] = await Promise.all([
     VeilleMarche.findAll({ where: { rapport_id: rapport.id, del: 0 } }),
     VeilleGeopolitique.findAll({ where: { rapport_id: rapport.id, del: 0 } }),
+    prixPrecedents(rapport),
   ]);
   const prix = new Map(derniereValeur(marche, r => r.produit).map(r => [r.produit, r]));
   const prixDe = (v) => (v === null || v === undefined ? null : parseFloat(v));
   const indicateurs = INDICATEURS_DEF.map((def) => {
     const r = prix.get(def.code);
-    const n = prixDe(r?.prix_semaine_n), n1 = prixDe(r?.prix_semaine_n1);
+    // N-1 enregistre, sinon prix N de la semaine precedente
+    const n = prixDe(r?.prix_semaine_n), n1 = prixDe(r?.prix_semaine_n1) || repris.get(def.code) || null;
     const variation = n !== null && n1 ? (n - n1) / n1 : null;
     return {
       libelle: def.libelle, unite: def.unite, source: def.source, prix_n: n, prix_n1: n1 || null, variation,
