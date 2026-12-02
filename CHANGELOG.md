@@ -12,6 +12,14 @@ partagent le même numéro majeur.mineur ; le correctif avance séparément quan
 Changer de version : `npm version correctif|mineur|majeur` (ou `npm version 2.1.0`), puis
 `git push --follow-tags`.
 
+## [2.6.0] – 02/12/2026
+
+### Permissions : plusieurs dépôts pour un même module
+- Un utilisateur peut être limité à plusieurs dépôts (ex. saisie des stocks des quatre dépôts extérieurs) :
+  une permission par dépôt autorisé ; aucun dépôt = tous les dépôts.
+- Migration `043_permissions_plusieurs_depots` : l'index unique des permissions inclut le dépôt
+  (`uq_perm` remplacé par `uq_perm_depot`). **Sauvegarder la base avant `npm run migrate`.**
+
 ## [2.5.0] – 26/11/2026
 
 ### Veille marché : semaine N-1 reprise automatiquement

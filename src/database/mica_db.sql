@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS permissions (
   deleted_at      DATETIME,
   deleted_by      INT,
   del             TINYINT(1)  DEFAULT 0,
-  UNIQUE KEY uq_perm (utilisateur_id, module, action),
+  UNIQUE KEY uq_perm_depot (utilisateur_id, module, action, depot_id),
   FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id)
 ) ENGINE=InnoDB;
 

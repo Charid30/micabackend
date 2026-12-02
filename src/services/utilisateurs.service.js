@@ -154,14 +154,21 @@ const savePermissions = async (utilisateurId, permissionsData, userId) => {
   if (inconnu) throw { status: 400, message: `Module inconnu : ${String(inconnu.module).slice(0, 50)}` };
   await Permission.destroy({ where: { utilisateur_id: utilisateurId } });
 
-  const toInsert = permissionsData.filter(p => p.action && p.action !== 'NONE');
+  // Une ligne par depot autorise (depot_ids) ; aucun depot = tous les depots
+  const depotsDe = (p) => {
+    const ids = Array.isArray(p.depot_ids) ? p.depot_ids : [p.depot_id];
+    const uniques = [...new Set(ids.map(Number).filter(n => Number.isInteger(n) && n > 0))];
+    return uniques.length ? uniques : [null];
+  };
+  const toInsert = permissionsData.filter(p => p.action && p.action !== 'NONE')
+    .flatMap(p => depotsDe(p).map(depotId => ({ ...p, depot_id: depotId })));
   if (toInsert.length > 0) {
     await Permission.bulkCreate(
       toInsert.map(p => ({
         utilisateur_id: utilisateurId,
         module: p.module,
         action: p.action,
-        depot_id: p.depot_id || null,
+        depot_id: p.depot_id,
         created_by: userId, updated_by: userId,
       }))
     );

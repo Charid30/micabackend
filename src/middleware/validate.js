@@ -114,6 +114,8 @@ module.exports = {
     body('permissions.*.module').isString().isLength({ min: 1, max: 50 }).withMessage('Module invalide.'),
     body('permissions.*.action').isIn(ACTIONS).withMessage('Action invalide.'),
     body('permissions.*.depot_id').optional({ values: 'null' }).isInt({ min: 1 }).withMessage('Dépôt invalide.'),
+    body('permissions.*.depot_ids').optional({ values: 'null' }).isArray({ max: 50 }).withMessage('Dépôts invalides.'),
+    body('permissions.*.depot_ids.*').isInt({ min: 1 }).withMessage('Dépôt invalide.'),
   ]),
 
   // ── Structures
