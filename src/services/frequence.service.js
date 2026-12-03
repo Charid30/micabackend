@@ -121,8 +121,9 @@ const derniereValeurParRapport = (rows, cle) => {
 };
 
 // Lignes a afficher dans l'ecran de saisie : celles du jour en quotidien, la derniere saisie sinon
+const jourAffiche = () => require('../utils/consultation').jourConsulte() || aujourdhui();
 const lignesSaisie = (rows, frequence, cle) => (frequence === 'QUOTIDIEN'
-  ? rows.filter(r => r.date_saisie === aujourdhui())
+  ? rows.filter(r => r.date_saisie === jourAffiche())
   : derniereValeur(rows, cle));
 
 // ── Ecriture des saisies
@@ -178,7 +179,7 @@ const reporterPermanents = async (rapport, userId = null) => {
 };
 
 // Informations de frequence renvoyees aux ecrans de saisie
-const infoSaisie = async (code) => ({ frequence: await frequenceDe(code), date_saisie: aujourdhui() });
+const infoSaisie = async (code) => ({ frequence: await frequenceDe(code), date_saisie: jourAffiche() });
 
 module.exports = {
   FREQUENCES, MODULES, getFrequences, saveFrequences, frequenceDe, infoSaisie, aujourdhui,

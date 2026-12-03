@@ -18,7 +18,7 @@ const PRODUIT_ORDER = ['SUPER91', 'PETROLE', 'GASOIL', 'DDO', 'JET_A1', 'GAZ', '
 
 const getSaisieData = async (userId) => {
   const rapport = await getOrCreateRapportSemaine(userId);
-  const today   = new Date().toISOString().split('T')[0];
+  const today   = require('../utils/consultation').jourConsulte() || new Date().toISOString().split('T')[0];   // jour affiche
 
   const depotsRaw  = await Depot.findAll({ where: { type: 'INTERIEUR', del: 0 }, order: [['libelle', 'ASC']] });
   const produitsRaw = await Produit.findAll({ where: { del: 0 } });

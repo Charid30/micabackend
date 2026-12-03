@@ -10,10 +10,11 @@
  * ================================================================== */
 const express = require('express');
 const router = express.Router();
+const { consultation } = require('../utils/consultation');   // ?date= : jour ou semaine passes, lecture seule
 const { authorize } = require('../middleware/auth');
 const veilleGeoController = require('../controllers/veilleGeo.controller');
 
-router.get('/semaine-courante', authorize('veille-geo', 'READ'), veilleGeoController.getSaisieData);
+router.get('/semaine-courante', authorize('veille-geo', 'READ'), consultation, veilleGeoController.getSaisieData);
 router.post('/saisie', authorize('veille-geo', 'WRITE'), veilleGeoController.saveSaisie);
 
 module.exports = router;

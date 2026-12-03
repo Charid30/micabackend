@@ -10,10 +10,11 @@
  * ================================================================== */
 const express = require('express');
 const router = express.Router();
+const { consultation } = require('../utils/consultation');   // ?date= : jour ou semaine passes, lecture seule
 const { authorize } = require('../middleware/auth');
 const chargementsController = require('../controllers/chargements.controller');
 
-router.get('/semaine-courante', authorize('corridors', 'READ'), chargementsController.getSaisieData);
+router.get('/semaine-courante', authorize('corridors', 'READ'), consultation, chargementsController.getSaisieData);
 router.post('/saisie', authorize('corridors', 'WRITE'), chargementsController.saveSaisie);
 
 module.exports = router;

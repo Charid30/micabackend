@@ -10,11 +10,12 @@
  * ================================================================== */
 const express = require('express');
 const router = express.Router();
+const { consultation } = require('../utils/consultation');   // ?date= : jour ou semaine passes, lecture seule
 const { authorize } = require('../middleware/auth');
 const recoService = require('../services/recommandations.service');
 const { sendError } = require('../utils/http-error');
 
-router.get('/semaine-courante', authorize('recommandations', 'READ'), async (req, res) => {
+router.get('/semaine-courante', authorize('recommandations', 'READ'), consultation, async (req, res) => {
   try {
     res.json(await recoService.getSaisieData(req.user.id));
   } catch (err) {

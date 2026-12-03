@@ -43,6 +43,16 @@ function cycleDe(date) {
  * Si le rapport du cycle en cours a deja ete publie (archivage anticipe), la saisie passe au cycle suivant.
  */
 const getOrCreateRapportSemaine = async (userId) => {
+  // Consultation d'un jour passe : rapport qui couvre ce jour, sans rien creer
+  const jourVu = require('./consultation').jourConsulte();
+  if (jourVu) {
+    const { Op } = require('sequelize');
+    const passe = await RapportHebdo.findOne({
+      where: { del: 0, date_debut: { [Op.lte]: jourVu }, date_fin: { [Op.gte]: jourVu } }, order: [['date_debut', 'DESC']],
+    });
+    if (!passe) throw { status: 404, message: 'Aucun rapport pour cette période.' };
+    return passe;
+  }
   let cycle = cycleDe(new Date());
   for (let i = 0; i < 4; i++) {
     const existant = await RapportHebdo.findOne({ where: { annee: cycle.annee, semaine_iso: cycle.semaine, del: 0 } });

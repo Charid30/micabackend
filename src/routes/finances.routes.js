@@ -10,6 +10,7 @@
  * ================================================================== */
 const express = require('express');
 const router = express.Router();
+const { consultation } = require('../utils/consultation');   // ?date= : jour ou semaine passes, lecture seule
 const { authorize, authorizeAny } = require('../middleware/auth');
 const tresoService = require('../services/tresorerie.service');
 const { sendError } = require('../utils/http-error');
@@ -22,7 +23,7 @@ const droitsDe = (user) => {
 };
 
 // ── Saisie hebdomadaire
-router.get('/semaine-courante', authorizeAny(['tresorerie', 'READ'], ['tresorerie-lignes', 'READ']), async (req, res) => {
+router.get('/semaine-courante', authorizeAny(['tresorerie', 'READ'], ['tresorerie-lignes', 'READ']), consultation, async (req, res) => {
   try {
     res.json(await tresoService.getSaisieData(req.user, droitsDe(req.user)));
   } catch (err) {

@@ -12,6 +12,15 @@ partagent le même numéro majeur.mineur ; le correctif avance séparément quan
 Changer de version : `npm version correctif|mineur|majeur` (ou `npm version 2.1.0`), puis
 `git push --follow-tags`.
 
+## [2.7.0] – 03/12/2026
+
+### Écrans de saisie : consultation des jours et semaines passés
+- `GET …/semaine-courante?date=AAAA-MM-JJ` (Corridors, Dépôts intérieurs, Temps d'attente, Encours,
+  Trésorerie, Recommandations, Veille marché, Veille géopolitique, Ventes) : données du rapport qui
+  couvre cette date, sans jamais en créer ; saisie quotidienne = lignes de ce jour-là, hebdomadaire ou
+  permanente = dernière saisie de la semaine. Réponse en lecture seule (`consultation: true`) ;
+  date future refusée, période sans rapport : 404 « Aucun rapport pour cette période ».
+
 ## [2.6.0] – 02/12/2026
 
 ### Permissions : plusieurs dépôts pour un même module

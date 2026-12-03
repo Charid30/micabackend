@@ -11,11 +11,12 @@
 // Menu Encours : planning de livraison des fournisseurs et besoins par produit
 const express = require('express');
 const router = express.Router();
+const { consultation } = require('../utils/consultation');   // ?date= : jour ou semaine passes, lecture seule
 const { authorize } = require('../middleware/auth');
 const service = require('../services/encoursLivraison.service');
 const { sendError } = require('../utils/http-error');
 
-router.get('/semaine-courante', authorize('encours-livraison', 'READ'), async (req, res) => {
+router.get('/semaine-courante', authorize('encours-livraison', 'READ'), consultation, async (req, res) => {
   try { res.json(await service.getSaisieData(req.user.id)); } catch (e) { sendError(res, e); }
 });
 
