@@ -104,11 +104,13 @@ const presenter = async (r) => {
 };
 
 // Consultation (administrateurs) : filtres et pagination
-const rechercher = async ({ utilisateur_id, module, action, du, au, succes, page = 1, taille = 50 }) => {
+const rechercher = async ({ utilisateur_id, module, action, ip, du, au, succes, page = 1, taille = 50 }) => {
   const where = { route: { [Op.notIn]: ROUTES_MASQUEES } };
   if (utilisateur_id) where.utilisateur_id = utilisateur_id;
   if (module) where.module = module;
   if (action) where.action = action;
+  const adresse = String(ip || '').replace(/[^0-9a-f:.]/gi, '').slice(0, 45);   // debut d'adresse accepte
+  if (adresse) where.ip = { [Op.startsWith]: adresse };
   if (succes === '0' || succes === '1') where.succes = Number(succes);
   if (du || au) {
     where.created_at = {};

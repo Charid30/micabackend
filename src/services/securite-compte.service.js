@@ -9,11 +9,10 @@
  *  Merci
  * ================================================================== */
 // Securite des comptes : politique d'expiration du mot de passe et historique des connexions.
-const { Op } = require('sequelize');
 const { Parametre, ConnexionUtilisateur } = require('../models');
 
 const JOUR = 86400000;
-const CONSERVATION_JOURS = 180;          // historique des connexions conserve 6 mois
+const CONSERVATION_JOURS = 730;          // historique des connexions conserve 2 ans, comme le journal d'audit
 const DUREE_CACHE_MS = 60000;            // la politique est relue au plus une fois par minute
 
 let cache = null;
@@ -60,9 +59,21 @@ const contexteRequete = (req) => ({
 const journaliserConnexion = async (utilisateurId, succes, motif, ctx = {}) => {
   try {
     await ConnexionUtilisateur.create({ utilisateur_id: utilisateurId, succes: succes ? 1 : 0, motif, ip: ctx.ip, navigateur: ctx.navigateur });
-    if (succes) {
-      await ConnexionUtilisateur.destroy({ where: { utilisateur_id: utilisateurId, created_at: { [Op.lt]: new Date(Date.now() - CONSERVATION_JOURS * JOUR) } } });
-    }
+  } catch (err) {
+    console.error('[Connexions] Journalisation impossible :', err.message);
+  }
+};
+
+// Texte saisi comme identifiant : 3 caracteres au plus, car un mot de passe est parfois tape dans ce champ
+const masquerIdentifiant = (s) => {
+  const t = String(s || '').trim();
+  return t ? `${t.slice(0, Math.min(3, Math.floor(t.length / 2)))}•••` : null;
+};
+
+// Tentative sans compte connu : identifiant inexistant ou refus par la limite de tentatives
+const journaliserInconnu = async (identifiant, motif, ctx = {}) => {
+  try {
+    await ConnexionUtilisateur.create({ utilisateur_id: null, identifiant: masquerIdentifiant(identifiant), succes: 0, motif, ip: ctx.ip, navigateur: ctx.navigateur });
   } catch (err) {
     console.error('[Connexions] Journalisation impossible :', err.message);
   }
@@ -81,4 +92,4 @@ const libelleNavigateur = (ua) => {
 
 const viderCache = () => { cache = null; };
 
-module.exports = { viderCache, chargerPolitique, etatMotDePasse, contexteRequete, journaliserConnexion, libelleNavigateur };
+module.exports = { viderCache, chargerPolitique, etatMotDePasse, contexteRequete, journaliserConnexion, journaliserInconnu, libelleNavigateur, CONSERVATION_JOURS };

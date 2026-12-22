@@ -32,6 +32,7 @@ const routes = require('./routes');
 const { startScheduler } = require('./services/scheduler.service');
 const { startSauvegardes } = require('./services/sauvegarde.service');
 const { journaliser, startPurgeJournal } = require('./services/journal.service');
+const { startPurgeConnexions } = require('./services/connexions.service');
 const intrusion = require('./services/intrusion.service');
 const { startAuditDependances } = require('./services/audit-dependances.service');
 const { signalerEcritures } = require('./services/temps-reel.service');
@@ -118,6 +119,7 @@ const start = async () => {
     await startScheduler();
     await startSauvegardes();
     startPurgeJournal();
+    startPurgeConnexions();
     startAuditDependances();
     await intrusion.startIntrusion();
 

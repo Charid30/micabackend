@@ -59,6 +59,11 @@ router.get('/journal', async (req, res) => {
   try { res.json(await journal.rechercher(req.query)); } catch (e) { sendError(res, e); }
 });
 
+// ── Historique des connexions de tous les comptes
+router.get('/connexions', async (req, res) => {
+  try { res.json(await require('../services/connexions.service').rechercher(req.query)); } catch (e) { sendError(res, e); }
+});
+
 // ── Double authentification d'un utilisateur (telephone et codes de secours perdus)
 router.post('/utilisateurs/:id/reinitialiser-2fa', async (req, res) => {
   try {

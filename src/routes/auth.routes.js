@@ -15,6 +15,7 @@ const authController = require('../controllers/auth.controller');
 const { authenticate } = require('../middleware/auth');
 const v = require('../middleware/validate');
 const { echecConnexion } = require('../services/intrusion.service');
+const { contexteRequete, journaliserInconnu } = require('../services/securite-compte.service');
 
 // 10 tentatives max / 15 min par IP sur le login
 const loginLimiter = rateLimit({
@@ -27,6 +28,8 @@ const loginLimiter = rateLimit({
   // Les tentatives au-dela de la limite comptent pour la detection d'intrusion
   handler: (req, res, next, options) => {
     echecConnexion(req);
+    const saisi = typeof req.body?.username === 'string' ? req.body.username : null;
+    journaliserInconnu(saisi, 'Trop de tentatives (limite atteinte)', contexteRequete(req));
     res.status(options.statusCode).json(options.message);
   },
 });

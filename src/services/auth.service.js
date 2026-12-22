@@ -15,7 +15,7 @@ const jwt = require('jsonwebtoken');
 const { Op } = require('sequelize');
 const jwtConfig = require('../config/jwt');
 const { Utilisateur, Agent, Direction, Entreprise, Permission, Depot } = require('../models');
-const { chargerPolitique, etatMotDePasse, journaliserConnexion } = require('./securite-compte.service');
+const { chargerPolitique, etatMotDePasse, journaliserConnexion, journaliserInconnu } = require('./securite-compte.service');
 const doubleAuth = require('./double-auth.service');
 
 const _userIncludes = [
@@ -83,6 +83,7 @@ const login = async (identifiant, password, ctx = {}) => {
 
   if (!user) {
     await bcrypt.compare(password, DUMMY_HASH);
+    await journaliserInconnu(identifiant, 'Identifiant inconnu', ctx);
     throw INVALID_CREDENTIALS;
   }
 
@@ -105,7 +106,10 @@ const login = async (identifiant, password, ctx = {}) => {
   }
 
   // Message donne seulement apres le bon mot de passe : l'etat du compte n'est pas revele a un inconnu
-  if (user.suspendu_le) throw COMPTE_SUSPENDU;
+  if (user.suspendu_le) {
+    await journaliserConnexion(user.id, false, 'Compte suspendu', ctx);
+    throw COMPTE_SUSPENDU;
+  }
 
   // Double authentification activee : le mot de passe est correct, le code est demande a l'etape 2
   if (user.totp_secret) {
@@ -117,7 +121,10 @@ const login = async (identifiant, password, ctx = {}) => {
 
 // Session ouverte : derniere connexion, historique, jeton de session
 const ouvrirSession = async (user, ctx, motif) => {
-  if (user.suspendu_le) throw COMPTE_SUSPENDU;
+  if (user.suspendu_le) {
+    await journaliserConnexion(user.id, false, 'Compte suspendu', ctx);
+    throw COMPTE_SUSPENDU;
+  }
   await user.update({
     failed_login_attempts: 0, locked_until: null,
     derniere_connexion_at: new Date(), derniere_connexion_ip: ctx.ip || null,
@@ -136,6 +143,7 @@ const loginDoubleAuth = async (jeton2fa, code, ctx = {}) => {
   const user = await Utilisateur.scope('withPassword').findOne({ where: { id: decoded.id, del: 0 }, include: _userIncludes });
   if (!user || !user.totp_secret) throw { status: 401, message: 'Session de connexion expirée : saisissez à nouveau votre mot de passe.' };
   if (user.locked_until && new Date(user.locked_until) > new Date()) {
+    await journaliserConnexion(user.id, false, 'Compte verrouillé', ctx);
     const minutes = Math.ceil((new Date(user.locked_until) - new Date()) / 60000);
     throw { status: 423, message: `Compte temporairement verrouillé suite à plusieurs échecs. Réessayez dans ${minutes} minute(s).` };
   }

@@ -458,7 +458,8 @@ const Session = sequelize.define('Session', {
 // ── CONNEXIONS (historique des connexions reussies et echouees de chaque compte)
 const ConnexionUtilisateur = sequelize.define('ConnexionUtilisateur', {
   id:             { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
-  utilisateur_id: { type: DataTypes.INTEGER, allowNull: false },
+  utilisateur_id: { type: DataTypes.INTEGER, allowNull: true },    // NULL : identifiant inconnu
+  identifiant:    { type: DataTypes.STRING(30), allowNull: true }, // texte saisi, masque, si le compte n'existe pas
   succes:         { type: DataTypes.TINYINT, allowNull: false },
   motif:          { type: DataTypes.STRING(60), allowNull: true },
   ip:             { type: DataTypes.STRING(45), allowNull: true },
@@ -773,6 +774,8 @@ Message.hasMany(MessageDestinataire, { foreignKey: 'message_id', as: 'destinatai
 MessageDestinataire.belongsTo(Message, { foreignKey: 'message_id', as: 'message', constraints: false });
 MessageDestinataire.belongsTo(Utilisateur, { foreignKey: 'utilisateur_id', as: 'utilisateur', constraints: false });
 Message.belongsTo(Utilisateur, { foreignKey: 'created_by', as: 'auteur', constraints: false });
+// Historique des connexions : la cle etrangere existe deja (migration 022)
+ConnexionUtilisateur.belongsTo(Utilisateur, { foreignKey: 'utilisateur_id', as: 'utilisateur', constraints: false });
 // Sessions actives (Etat du systeme) : la cle etrangere existe deja (migration 039)
 Session.belongsTo(Utilisateur, { foreignKey: 'utilisateur_id', as: 'utilisateur', constraints: false });
 

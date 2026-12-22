@@ -12,6 +12,17 @@ partagent le même numéro majeur.mineur ; le correctif avance séparément quan
 Changer de version : `npm version correctif|mineur|majeur` (ou `npm version 2.1.0`), puis
 `git push --follow-tags`.
 
+## [2.8.0] – 22/12/2026
+
+### Historique des connexions
+- `GET /api/administration/connexions` (administrateurs) : connexions réussies et refusées de tous les
+  comptes, avec filtres (compte, adresse IP ou début d'adresse, résultat, période) et résumé sur 24 heures.
+- Désormais enregistrés aussi : identifiants inconnus (texte saisi masqué, 3 caractères au plus), comptes
+  suspendus, comptes verrouillés à l'étape du code, refus par la limite de tentatives.
+- Conservation portée de 6 mois à 2 ans, comme le journal d'audit ; purge chaque nuit.
+- Journal d'audit : filtre par adresse IP.
+- Migration `044_historique_connexions`. **Sauvegarder la base avant `npm run migrate`.**
+
 ## [2.7.0] – 03/12/2026
 
 ### Écrans de saisie : consultation des jours et semaines passés
