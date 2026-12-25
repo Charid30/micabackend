@@ -12,6 +12,13 @@ partagent le même numéro majeur.mineur ; le correctif avance séparément quan
 Changer de version : `npm version correctif|mineur|majeur` (ou `npm version 2.1.0`), puis
 `git push --follow-tags`.
 
+## [2.8.2] – 25/12/2026
+
+### Session
+- Fermeture après 15 minutes sans activité au lieu de 30 (paramètre `SESSION_INACTIVITE_MINUTES`, toujours
+  modifiable de 5 à 480). Une durée déjà personnalisée est conservée.
+- Migration `045_inactivite_15_minutes`. **Sauvegarder la base avant `npm run migrate`.**
+
 ## [2.8.1] – 25/12/2026
 
 ### Heure exacte

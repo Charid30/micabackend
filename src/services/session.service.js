@@ -20,7 +20,7 @@ const { Op } = require('sequelize');
 const { Session, Parametre, Utilisateur, Agent } = require('../models');
 const jwtConfig = require('../config/jwt');
 
-const DEFAUT_MINUTES = 30;
+const DEFAUT_MINUTES = 15;
 const MAJ_ACTIVITE_MS = 60 * 1000;          // derniere activite ecrite au plus une fois par minute
 const CONSERVATION_JOURS = 30;
 const SANS_ACTIVITE = ['/api/evenements'];
