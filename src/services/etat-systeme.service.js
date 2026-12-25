@@ -19,6 +19,7 @@ const {
 } = require('../models');
 const sessions = require('./session.service');
 const sauvegardes = require('./sauvegarde.service');
+const heure = require('./heure.service');
 
 const demarreLe = new Date();
 const JOUR = 86400000;
@@ -95,6 +96,10 @@ const pointsATraiter = (e) => {
     if (e.disque.libre_pct < 10) ajouter('erreur', `Espace disque presque plein : ${e.disque.libre_pct} % libre.`);
     else if (e.disque.libre_pct < 20) ajouter('attention', `Espace disque à surveiller : ${e.disque.libre_pct} % libre.`);
   }
+  const ecart = e.serveur.ecart_horloge_s;
+  if (ecart !== null && Math.abs(ecart) * 1000 >= heure.SEUIL_ALERTE) {
+    ajouter('attention', `L'horloge du serveur ${ecart < 0 ? 'retarde' : 'avance'} de ${Math.abs(ecart)} secondes : dates enregistrées inexactes. Vérifiez la synchronisation de l'heure de Windows.`);
+  }
   if (e.base.migrations_en_attente.length) {
     ajouter('erreur', `Migration${e.base.migrations_en_attente.length > 1 ? 's' : ''} non appliquée${e.base.migrations_en_attente.length > 1 ? 's' : ''} : ${e.base.migrations_en_attente.join(', ')} (npm run migrate).`);
   }
@@ -148,6 +153,7 @@ const etat = async (sidCourant) => {
       demarre_depuis_s: Math.round(os.uptime()),
       memoire_totale: os.totalmem(), memoire_libre: os.freemem(),
       processeurs: os.cpus().length,
+      ecart_horloge_s: heure.ecartSecondes(),
       charge: os.platform() === 'win32' ? null : os.loadavg().map((x) => Math.round(x * 100) / 100),
     },
     disque,

@@ -148,9 +148,19 @@ const loginDoubleAuth = async (jeton2fa, code, ctx = {}) => {
     throw { status: 423, message: `Compte temporairement verrouillé suite à plusieurs échecs. Réessayez dans ${minutes} minute(s).` };
   }
   const r = await doubleAuth.verifierConnexion(user, code);
+  // Code correct mais deja utilise (reconnexion dans la minute) : ce n'est pas un essai de code au hasard,
+  // il ne compte pas pour le verrouillage du compte
+  if (r.etat === 'deja_utilise') {
+    await journaliserConnexion(user.id, false, 'Code 2FA déjà utilisé', ctx);
+    throw { status: 409, message: doubleAuth.CODE_DEJA_UTILISE };
+  }
   if (!r.ok) {
     const attempts = (user.failed_login_attempts || 0) + 1;
-    await journaliserConnexion(user.id, false, 'Code de double authentification incorrect', ctx);
+    // Le decalage n'est indique qu'aux administrateurs (historique des connexions), jamais a l'ecran de connexion
+    const motif = r.etat === 'decale'
+      ? `Code 2FA refusé : horloge décalée de ${Math.abs(r.secondes)} s environ`
+      : 'Code de double authentification incorrect';
+    await journaliserConnexion(user.id, false, motif, ctx);
     if (attempts >= MAX_FAILED_ATTEMPTS) {
       await user.update({ failed_login_attempts: 0, locked_until: new Date(Date.now() + LOCK_DURATION_MS) });
       throw { status: 423, message: 'Trop de codes incorrects. Compte verrouillé pendant 15 minutes.' };

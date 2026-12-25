@@ -35,6 +35,7 @@ const { journaliser, startPurgeJournal } = require('./services/journal.service')
 const { startPurgeConnexions } = require('./services/connexions.service');
 const intrusion = require('./services/intrusion.service');
 const { startAuditDependances } = require('./services/audit-dependances.service');
+const { startHeure } = require('./services/heure.service');
 const { signalerEcritures } = require('./services/temps-reel.service');
 
 const app = express();
@@ -121,6 +122,7 @@ const start = async () => {
     startPurgeJournal();
     startPurgeConnexions();
     startAuditDependances();
+    startHeure();
     await intrusion.startIntrusion();
 
     // En production, seule l'API derriere Apache est joignable : un acces direct au port permettrait

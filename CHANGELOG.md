@@ -12,6 +12,22 @@ partagent le même numéro majeur.mineur ; le correctif avance séparément quan
 Changer de version : `npm version correctif|mineur|majeur` (ou `npm version 2.1.0`), puis
 `git push --follow-tags`.
 
+## [2.8.1] – 25/12/2026
+
+### Heure exacte
+- Les codes de double authentification sont vérifiés avec l'heure exacte, lue sur Internet au démarrage puis
+  toutes les 15 minutes (deux sources concordantes au moins) : une horloge de serveur décalée ne les fait
+  plus refuser. Sans Internet, l'horloge du serveur est utilisée.
+- Écart de 30 secondes ou plus : synchronisation demandée à Windows (`w32tm /resync`) et point à traiter
+  dans État du système.
+
+### Double authentification
+- Code déjà utilisé (reconnexion dans la minute) : message clair au lieu de « Code incorrect », et l'essai
+  ne compte plus pour le verrouillage du compte.
+- Code d'un autre moment (horloge du téléphone décalée) : la cause et l'écart sont indiqués dans
+  l'historique des connexions. Le code reste refusé.
+- Si l'horloge du serveur recule, les nouveaux codes ne sont plus refusés.
+
 ## [2.8.0] – 22/12/2026
 
 ### Historique des connexions

@@ -19,6 +19,7 @@ const bcrypt = require('bcryptjs');
 const { hacher } = require('../utils/hachage');
 const QRCode = require('qrcode');
 const { Utilisateur, Parametre } = require('../models');
+const heure = require('./heure.service');
 
 const EMETTEUR = 'MICA SONABHY';
 const PAS = 30;            // secondes
@@ -57,25 +58,36 @@ const codeTotp = (secretB32, compteur) => {
   return String(n % 10 ** CHIFFRES).padStart(CHIFFRES, '0');
 };
 
-// Dernier compteur accepte par compte : un meme code ne peut pas servir deux fois
-const derniersCompteurs = new Map();
-const verifierCode = (secretB32, code, utilisateurId = null) => {
+// Codes deja utilises par compte : un meme code ne peut pas servir deux fois. Seuls les codes reellement
+// utilises sont refuses : si l'horloge du serveur recule, les codes suivants restent acceptes.
+const RECHERCHE_DECALAGE = 20;   // 10 minutes : diagnostic d'une horloge decalee (le code reste refuse)
+const codesUtilises = new Map();
+// Resultat : 'ok', 'deja_utilise', 'decale' (code d'un autre moment : horloge du serveur ou du telephone), 'incorrect'
+const analyserCode = (secretB32, code, utilisateurId = null) => {
   const saisi = String(code || '').replace(/\s/g, '');
-  if (!/^\d{6}$/.test(saisi)) return false;
-  const actuel = Math.floor(Date.now() / 1000 / PAS);
+  if (!/^\d{6}$/.test(saisi)) return { etat: 'incorrect' };
+  const actuel = Math.floor(heure.maintenant() / 1000 / PAS);
+  const correspond = (c) => crypto.timingSafeEqual(Buffer.from(codeTotp(secretB32, c)), Buffer.from(saisi));
+  const utilises = new Set([...(codesUtilises.get(utilisateurId) || [])].filter(c => Math.abs(c - actuel) <= 2 * RECHERCHE_DECALAGE));
+  let dejaUtilise = false;
   for (let d = -FENETRE; d <= FENETRE; d++) {
     const c = actuel + d;
-    const attendu = codeTotp(secretB32, c);
-    if (crypto.timingSafeEqual(Buffer.from(attendu), Buffer.from(saisi))) {
-      if (utilisateurId !== null) {
-        if ((derniersCompteurs.get(utilisateurId) ?? -1) >= c) return false;
-        derniersCompteurs.set(utilisateurId, c);
-      }
-      return true;
+    if (!correspond(c)) continue;
+    if (utilisateurId !== null) {
+      if (utilises.has(c)) { dejaUtilise = true; continue; }
+      codesUtilises.set(utilisateurId, utilises.add(c));
     }
+    return { etat: 'ok' };
   }
-  return false;
+  if (dejaUtilise) return { etat: 'deja_utilise' };
+  for (let d = FENETRE + 1; d <= RECHERCHE_DECALAGE; d++) {
+    if (correspond(actuel + d)) return { etat: 'decale', secondes: d * PAS };
+    if (correspond(actuel - d)) return { etat: 'decale', secondes: -d * PAS };
+  }
+  return { etat: 'incorrect' };
 };
+const verifierCode = (secretB32, code, utilisateurId = null) => analyserCode(secretB32, code, utilisateurId).etat === 'ok';
+const CODE_DEJA_UTILISE = "Ce code a déjà été utilisé. Attendez que l'application affiche le code suivant (30 secondes au plus).";
 
 // ── Chiffrement du secret en base (AES-256-GCM)
 const cle = () => {
@@ -146,7 +158,9 @@ const verifierMotDePasse = async (u, motDePasse) => {
 // Verifie un code de connexion : code de l'application ou code de secours (consomme)
 const verifierConnexion = async (u, code) => {
   if (!u.totp_secret) return { ok: false };
-  if (verifierCode(dechiffrer(u.totp_secret), code, u.id)) return { ok: true, moyen: 'application' };
+  const analyse = analyserCode(dechiffrer(u.totp_secret), code, u.id);
+  if (analyse.etat === 'ok') return { ok: true, moyen: 'application' };
+  if (analyse.etat !== 'incorrect') return { ok: false, ...analyse };
   const secours = normaliserCodeSecours(code);
   if (secours && u.totp_codes_secours) {
     const empreintes = JSON.parse(u.totp_codes_secours);
@@ -198,7 +212,8 @@ const desactiver = async (userId, motDePasse, code) => {
   const u = await chargerAvecSecrets(userId);
   if ((await exigence(u)).concerne) throw { status: 403, message: 'La double authentification est obligatoire pour les administrateurs.' };
   await verifierMotDePasse(u, motDePasse);
-  if (!(await verifierConnexion(u, code)).ok) throw { status: 400, message: 'Code incorrect.' };
+  const r = await verifierConnexion(u, code);
+  if (!r.ok) throw { status: 400, message: r.etat === 'deja_utilise' ? CODE_DEJA_UTILISE : 'Code incorrect.' };
   await u.update({ totp_secret: null, totp_secret_attente: null, totp_codes_secours: null, totp_active_le: null, updated_by: userId, updated_at: new Date() });
   return { message: 'Double authentification désactivée.' };
 };
@@ -207,7 +222,8 @@ const regenererCodes = async (userId, motDePasse, code) => {
   const u = await chargerAvecSecrets(userId);
   if (!u.totp_secret) throw { status: 400, message: "La double authentification n'est pas activée." };
   await verifierMotDePasse(u, motDePasse);
-  if (!verifierCode(dechiffrer(u.totp_secret), code, u.id)) throw { status: 400, message: 'Code incorrect.' };
+  const { etat: resultat } = analyserCode(dechiffrer(u.totp_secret), code, u.id);
+  if (resultat !== 'ok') throw { status: 400, message: resultat === 'deja_utilise' ? CODE_DEJA_UTILISE : 'Code incorrect.' };
   const { codes, empreintes } = await genererCodesSecours();
   await u.update({ totp_codes_secours: empreintes });
   return { message: 'Nouveaux codes de secours générés. Les anciens ne sont plus valables.', codes_secours: codes };
@@ -223,5 +239,5 @@ const reinitialiser = async (adminId, userId) => {
 
 module.exports = {
   verifierCode, codeTotp, verifierConnexion, estObligatoire, exigence, politique, etat, initier, activer, desactiver, regenererCodes, reinitialiser,
-  base32Decoder, dechiffrer,
+  base32Decoder, dechiffrer, analyserCode, CODE_DEJA_UTILISE,
 };
