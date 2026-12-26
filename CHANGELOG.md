@@ -12,6 +12,15 @@ partagent le même numéro majeur.mineur ; le correctif avance séparément quan
 Changer de version : `npm version correctif|mineur|majeur` (ou `npm version 2.1.0`), puis
 `git push --follow-tags`.
 
+## [2.8.3] – 26/12/2026
+
+### Sauvegardes
+- Une sauvegarde complète n'est plus supprimée quand la base ne répond pas au moment d'inscrire le résultat
+  (« connect ETIMEDOUT ») : l'inscription est retentée et le fichier est toujours conservé.
+- Sauvegarde automatique en échec : nouveaux essais après 10, 30 et 60 minutes.
+- Une copie hebdomadaire ou un ménage impossible ne fait plus échouer la sauvegarde ; un disque plein
+  n'arrête plus le serveur.
+
 ## [2.8.2] – 25/12/2026
 
 ### Session

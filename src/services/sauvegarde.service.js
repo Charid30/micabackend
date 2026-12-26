@@ -14,6 +14,9 @@
 //  - une copie par semaine dans SAUVEGARDE_DIR/hebdo et, si configure, dans SAUVEGARDE_DIR_SECONDAIRE
 //    (autre disque ou partage reseau : protege contre la perte du disque principal)
 //  - conservation : SAUVEGARDE_RETENTION_JOURS (30) pour les quotidiennes, SAUVEGARDE_HEBDO_SEMAINES (12)
+//  - une sauvegarde complete n'est jamais supprimee parce que la suite echoue (inscription en base, copie,
+//    menage) ; l'inscription est retentee si la base ne repond pas
+//  - sauvegarde automatique en echec : nouveaux essais apres 10, 30 et 60 minutes
 //  - le mot de passe MySQL est transmis par variable d'environnement (MYSQL_PWD), jamais en argument
 // Restauration (manuelle, sur le serveur) : voir docs dans la page Administration > Sauvegardes.
 const fs = require('fs');
@@ -26,6 +29,10 @@ const { Sauvegarde } = require('../models');
 
 const JOUR = 86400000;
 const DELAI_ALERTE_H = 26;            // au-dela, la sauvegarde nocturne est consideree manquee
+const NOUVEAUX_ESSAIS_MIN = [10, 30, 60];   // apres l'echec d'une sauvegarde automatique
+// Attentes (s) entre deux essais d'inscription en base ; courtes en manuel : l'administrateur attend la reponse
+const ATTENTES_AUTO_S = [5, 15, 30, 60, 120, 300];
+const ATTENTES_MANUELLE_S = [2, 5];
 
 const config = () => {
   const racine = path.resolve(__dirname, '..', '..');
@@ -62,6 +69,10 @@ const dump = (fichier, cfg) => new Promise((resolve, reject) => {
   proc.stdout.on('data', (c) => { fin = (fin + c.toString('utf8')).slice(-200); });
   proc.stdout.pipe(gzip).pipe(sortie);
   proc.stderr.on('data', (c) => { erreurs += c.toString(); });
+  // Disque plein, dossier inaccessible : sans ces ecoutes, l'erreur arreterait tout le serveur
+  const ecritureImpossible = (e) => { proc.kill(); reject(new Error(`Ecriture de la sauvegarde impossible : ${e.message}`)); };
+  sortie.on('error', ecritureImpossible);
+  gzip.on('error', ecritureImpossible);
   proc.on('error', (e) => reject(new Error(`mysqldump introuvable ou non executable (${cfg.mysqldump}) : ${e.message}`)));
   let code = null; let ferme = false;
   const terminer = () => {
@@ -92,6 +103,30 @@ const copieHebdoNecessaire = (dossierHebdo) => {
     && fs.statSync(path.join(dossierHebdo, f)).mtimeMs > Date.now() - 7 * JOUR);
 };
 
+const attendre = (s) => new Promise(r => { setTimeout(r, s * 1000); });
+
+// Base injoignable un instant (delai depasse, connexion refusee ou coupee) : a retenter
+const baseInjoignable = (e) => /^SequelizeConnection/.test(e?.name || '')
+  || /ETIMEDOUT|ECONNREFUSED|ECONNRESET|EPIPE|PROTOCOL_CONNECTION_LOST/.test(`${e?.original?.code || e?.code || ''} ${e?.message || ''}`);
+
+const inscrire = async (valeurs, origine) => {
+  const attentes = origine === 'MANUELLE' ? ATTENTES_MANUELLE_S : ATTENTES_AUTO_S;
+  for (let i = 0; ; i++) {
+    try {
+      return await Sauvegarde.create(valeurs);
+    } catch (e) {
+      if (i >= attentes.length || !baseInjoignable(e)) throw e;
+      console.error(`[Sauvegarde] Base injoignable (${e.message}) : nouvel essai d'inscription dans ${attentes[i]} s`);
+      await attendre(attentes[i]);
+    }
+  }
+};
+
+// Etape secondaire : son echec est signale sans remettre en cause la sauvegarde
+const sansBloquer = (libelle, action) => {
+  try { action(); return true; } catch (e) { console.error(`[Sauvegarde] ${libelle} impossible :`, e.message); return false; }
+};
+
 const lancerSauvegarde = async (origine = 'PLANIFIEE', userId = null) => {
   if (enCours) throw { status: 409, message: 'Une sauvegarde est déjà en cours.' };
   enCours = true;
@@ -99,45 +134,51 @@ const lancerSauvegarde = async (origine = 'PLANIFIEE', userId = null) => {
   const debut = Date.now();
   const nom = `mica_db_${horodatage()}.sql.gz`;
   const fichier = path.join(cfg.dossier, nom);
+  let complete = false;                 // export termine et verifie : le fichier est alors toujours conserve
   try {
     fs.mkdirSync(cfg.dossier, { recursive: true });
     await dump(fichier, cfg);
     const taille = fs.statSync(fichier).size;
+    complete = true;
 
     // Copie hebdomadaire (dossier hebdo + dossier secondaire)
     let copieSecondaire = false;
     const hebdo = path.join(cfg.dossier, 'hebdo');
-    if (copieHebdoNecessaire(hebdo)) {
+    sansBloquer('Copie hebdomadaire', () => {
+      if (!copieHebdoNecessaire(hebdo)) return;
       fs.mkdirSync(hebdo, { recursive: true });
       fs.copyFileSync(fichier, path.join(hebdo, nom));
       if (cfg.secondaire) {
-        try {
+        copieSecondaire = sansBloquer('Copie secondaire', () => {
           fs.mkdirSync(cfg.secondaire, { recursive: true });
           fs.copyFileSync(fichier, path.join(cfg.secondaire, nom));
-          rotation(cfg.secondaire, cfg.hebdoSemaines * 7);
-          copieSecondaire = true;
-        } catch (e) {
-          console.error('[Sauvegarde] Copie secondaire impossible :', e.message);
-        }
+        });
+        if (copieSecondaire) sansBloquer('Menage du dossier secondaire', () => rotation(cfg.secondaire, cfg.hebdoSemaines * 7));
       }
-    }
-    rotation(cfg.dossier, cfg.retentionJours);
-    rotation(hebdo, cfg.hebdoSemaines * 7);
+    });
+    sansBloquer('Menage des sauvegardes', () => {
+      rotation(cfg.dossier, cfg.retentionJours);
+      rotation(hebdo, cfg.hebdoSemaines * 7);
+    });
 
-    const ligne = await Sauvegarde.create({
+    const ligne = await inscrire({
       fichier: nom, taille, statut: 'OK', origine, duree_ms: Date.now() - debut,
       copie_secondaire: copieSecondaire ? 1 : 0, created_by: userId,
       message: copieSecondaire ? 'Copie hebdomadaire effectuée (dossier secondaire).' : null,
-    });
+    }, origine);
     console.log(`[Sauvegarde] ${nom} (${Math.round(taille / 1024)} Ko) en ${Date.now() - debut} ms`);
     return ligne;
   } catch (err) {
+    if (complete) {
+      console.error(`[Sauvegarde] ${nom} est complete et conservee, mais n'a pas pu etre inscrite en base :`, err.message);
+      throw { status: 503, message: `La sauvegarde ${nom} est faite et conservée sur le serveur, mais la base n'a pas répondu : elle n'apparaît pas dans l'historique.` };
+    }
     try { if (fs.existsSync(fichier)) fs.unlinkSync(fichier); } catch { /* fichier partiel */ }
     console.error('[Sauvegarde] ECHEC :', err.message);
-    return Sauvegarde.create({
+    return await inscrire({
       fichier: null, statut: 'ECHEC', origine, duree_ms: Date.now() - debut,
       message: String(err.message || err).slice(0, 500), created_by: userId,
-    });
+    }, origine);
   } finally {
     enCours = false;
   }
@@ -190,6 +231,20 @@ const cheminFichier = async (id) => {
   throw { status: 404, message: 'Ce fichier n\'est plus sur le serveur (durée de conservation dépassée).' };
 };
 
+// Sauvegarde automatique : en cas d'echec, nouvel essai plus tard au lieu d'attendre la nuit suivante
+const lancerAutomatique = async (origine, essai = 0) => {
+  let reussie = false;
+  try {
+    reussie = (await lancerSauvegarde(origine)).statut === 'OK';
+  } catch (e) {
+    if (e?.status === 409) return;      // une autre sauvegarde est en cours
+    console.error('[Sauvegarde]', e?.message || e);
+  }
+  if (reussie || essai >= NOUVEAUX_ESSAIS_MIN.length) return;
+  console.log(`[Sauvegarde] Nouvel essai dans ${NOUVEAUX_ESSAIS_MIN[essai]} min`);
+  setTimeout(() => { lancerAutomatique(origine, essai + 1); }, NOUVEAUX_ESSAIS_MIN[essai] * 60000);
+};
+
 let tache = null;
 const startSauvegardes = async () => {
   const cfg = config();
@@ -198,12 +253,12 @@ const startSauvegardes = async () => {
     return;
   }
   if (tache) tache.stop();
-  tache = cron.schedule(cfg.cron, () => { lancerSauvegarde('PLANIFIEE').catch(() => {}); }, { timezone: 'Africa/Ouagadougou' });
+  tache = cron.schedule(cfg.cron, () => { lancerAutomatique('PLANIFIEE'); }, { timezone: 'Africa/Ouagadougou' });
   console.log(`[Sauvegarde] Planifiée : ${cfg.cron} -> ${cfg.dossier}`);
   // Rattrapage : serveur arrete au moment de la sauvegarde nocturne
   const derniere = await Sauvegarde.findOne({ where: { statut: 'OK' }, order: [['created_at', 'DESC']] });
   if (!derniere || Date.now() - new Date(derniere.created_at).getTime() > DELAI_ALERTE_H * 3600000) {
-    setTimeout(() => { lancerSauvegarde('RATTRAPAGE').catch(() => {}); }, 30000);   // apres le demarrage
+    setTimeout(() => { lancerAutomatique('RATTRAPAGE'); }, 30000);   // apres le demarrage
   }
 };
 
