@@ -12,6 +12,12 @@ partagent le même numéro majeur.mineur ; le correctif avance séparément quan
 Changer de version : `npm version correctif|mineur|majeur` (ou `npm version 2.1.0`), puis
 `git push --follow-tags`.
 
+## [2.9.1] – 28/12/2026
+
+### Sécurité
+- Dépendances vulnérables mises à jour (revue mensuelle) : `mysql2` 3.27.0, `ws` 8.23.4, `semver` 7.8.6,
+  `unzipper` 0.12.5 (utilisé par `exceljs`, imposé par `overrides`), `minimatch` 11.0.28 (développement).
+
 ## [2.9.0] – 28/12/2026
 
 ### Décorations de fêtes
