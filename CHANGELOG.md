@@ -12,6 +12,12 @@ partagent le même numéro majeur.mineur ; le correctif avance séparément quan
 Changer de version : `npm version correctif|mineur|majeur` (ou `npm version 2.1.0`), puis
 `git push --follow-tags`.
 
+## [2.10.0] – 28/12/2026
+
+### Encours
+- Semaine sans saisie : l'écran reçoit les encours et besoins de la dernière semaine renseignée (`reprise_de`).
+  Rien n'est écrit en base, ni repris dans les rapports, avant l'enregistrement.
+
 ## [2.9.1] – 28/12/2026
 
 ### Sécurité

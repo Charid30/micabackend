@@ -14,6 +14,7 @@
 //  - synthese par produit : quantite par fournisseur, cumul (toutes les lignes, livrees comprises),
 //    besoin saisi, taux de couverture = cumul / besoin.
 // Saisie hebdomadaire, rattachee a la semaine du rapport (frequence parametrable).
+const { Op } = require('sequelize');
 const { RapportHebdo, EncoursLigne, EncoursBesoin, Produit, Fournisseur, Corridor, STATUTS_ENCOURS } = require('../models');
 const { getOrCreateRapportSemaine } = require('../utils/rapport.utils');
 const { trierProduits } = require('./autonomie.service');
@@ -93,6 +94,43 @@ const getEncours = async (rapport) => {
   };
 };
 
+// Semaine en cours jamais enregistree : encours de la derniere semaine renseignee, proposes a l'ecran.
+// Rien n'est ecrit : les rapports et le tableau de bord ne les prennent en compte qu'apres « Enregistrer ».
+const repriseDe = async (rapport, ref) => {
+  if (rapport.statut === 'PUBLIE' || require('../utils/consultation').jourConsulte()) return null;
+  // Lignes supprimees comprises : une semaine enregistree puis videe reste vide
+  const deLaSemaine = { where: { rapport_id: rapport.id } };
+  if (await EncoursLigne.count(deLaSemaine) || await EncoursBesoin.count(deLaSemaine)) return null;
+
+  const precedents = await RapportHebdo.findAll({
+    where: { del: 0, date_fin: { [Op.lt]: rapport.date_fin } }, order: [['date_fin', 'DESC']], limit: 52,
+    attributes: ['id', 'annee', 'semaine_iso', 'date_debut', 'date_fin'],
+  });
+  if (!precedents.length) return null;
+  const where = { rapport_id: precedents.map(r => r.id), del: 0 };
+  const [lignesRows, besoinsRows] = await Promise.all([EncoursLigne.findAll({ where }), EncoursBesoin.findAll({ where })]);
+  const renseigne = (r) => lignesRows.some(l => l.rapport_id === r.id) || besoinsRows.some(b => b.rapport_id === r.id && b.besoin_tm !== null);
+  const source = precedents.find(renseigne);
+  if (!source) return null;
+
+  // Produit retire des parametres : ligne ecartee ; fournisseur ou corridor retire : a choisir de nouveau
+  const connu = (liste, id) => (liste.some(x => x.id === id) ? id : null);
+  const lignes = derniereValeur(lignesRows.filter(l => l.rapport_id === source.id), null).map(ligneJson)
+    .filter(l => connu(ref.produits, l.produit_id))
+    .map(({ id, ...l }) => ({ ...l, fournisseur_id: connu(ref.fournisseurs, l.fournisseur_id), corridor_id: connu(ref.corridors, l.corridor_id) }));
+  const besoins = {};
+  derniereValeur(besoinsRows.filter(b => b.rapport_id === source.id), parProduit)
+    .filter(b => connu(ref.produits, b.produit_id))
+    .forEach(b => { besoins[b.produit_id] = b.besoin_tm === null ? null : Number(b.besoin_tm); });
+  return {
+    lignes, besoins,
+    reprise_de: {
+      annee: source.annee, semaine_iso: source.semaine_iso, date_debut: source.date_debut, date_fin: source.date_fin,
+      precedente: source.id === precedents[0].id && Date.parse(rapport.date_debut) - Date.parse(source.date_fin) === 86400000,
+    },
+  };
+};
+
 const getSaisieData = async (userId) => {
   const rapport = await getOrCreateRapportSemaine(userId);
   const info = await infoSaisie('encours-livraison');
@@ -103,6 +141,7 @@ const getSaisieData = async (userId) => {
   ]);
   const besoins = {};
   lignesSaisie(besoinsRows, info.frequence, parProduit).forEach(b => { besoins[b.produit_id] = b.besoin_tm === null ? null : Number(b.besoin_tm); });
+  const reprise = await repriseDe(rapport, ref);
   return {
     rapport: {
       id: rapport.id, annee: rapport.annee, semaine_iso: rapport.semaine_iso,
@@ -113,6 +152,8 @@ const getSaisieData = async (userId) => {
     statuts: STATUTS_ENCOURS.map(code => ({ code, libelle: STATUTS[code] })),
     lignes: lignesSaisie(lignesRows, info.frequence, null).map(ligneJson),
     besoins,
+    reprise_de: null,
+    ...reprise,
   };
 };
 
@@ -155,6 +196,8 @@ const saveSaisie = async (rapportId, lignes, besoins, userId) => {
     if (Number.isNaN(b) || (b !== null && b < 0)) throw { status: 400, message: `Besoin invalide pour ${nomProduit(pid)}.` };
     valeursBesoin[pid] = b;
   }
+  // Semaine enregistree vide : on en garde la trace, pour ne plus proposer la semaine precedente
+  if (!propres.length && !Object.keys(valeursBesoin).length) ref.produits.forEach(p => { valeursBesoin[p.id] = null; });
 
   const frequence = await frequenceDe('encours-livraison');
   await remplacerSaisie(EncoursLigne, rapportId, propres, frequence, userId);
