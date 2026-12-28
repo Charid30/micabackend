@@ -13,6 +13,12 @@ const router = express.Router();
 const { authenticate } = require('../middleware/auth');
 
 router.use('/auth', require('./auth.routes'));
+// Decoration du jour : sans compte, car affichee des la page de connexion (code de la fete et message seulement).
+// Gardee 5 minutes par le navigateur.
+router.get('/decoration', async (req, res) => {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ decoration: await require('../services/decorations.service').enCours() });
+});
 router.use('/utilisateurs', authenticate, require('./utilisateurs.routes'));
 router.use('/agents', authenticate, require('./agents.routes'));
 router.use('/directions', authenticate, require('./directions.routes'));

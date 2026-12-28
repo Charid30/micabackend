@@ -185,6 +185,10 @@ const decrire = async (methode, chemin, corps, auteurId = null) => {
       const b = await IpBannie.findByPk(id).catch(() => null);
       return `Déblocage de l'adresse ${b?.ip || `n° ${id}`}`;
     }
+    if (deux === 'decorations') {
+      const nom = require('./decorations.service').FETES[trois] || trois;
+      return `Décoration « ${nom} » : ${c.actif ? `activée du ${c.date_debut} au ${c.date_fin}` : 'désactivée'}`;
+    }
     if (deux === 'interims') {
       if (!id) return `Nouvel intérim : ${await nomDe(ENTITES.utilisateurs, c.interimaire_id)} remplace ${await nomDe(ENTITES.utilisateurs, c.titulaire_id)}`;
       return quatre === 'arreter' ? `Fin de l'intérim n° ${id}` : `Modification de l'intérim n° ${id}`;

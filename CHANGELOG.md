@@ -12,6 +12,14 @@ partagent le même numéro majeur.mineur ; le correctif avance séparément quan
 Changer de version : `npm version correctif|mineur|majeur` (ou `npm version 2.1.0`), puis
 `git push --follow-tags`.
 
+## [2.9.0] – 28/12/2026
+
+### Décorations de fêtes
+- Noël, fin d'année et Tabaski : période, message et activation réglables par un administrateur. Chaque
+  décoration démarre et s'arrête seule ; deux périodes actives ne peuvent pas se chevaucher.
+- Modifications inscrites au journal d'audit.
+- Migration `046_decorations`. **Sauvegarder la base avant `npm run migrate`.**
+
 ## [2.8.3] – 26/12/2026
 
 ### Sauvegardes

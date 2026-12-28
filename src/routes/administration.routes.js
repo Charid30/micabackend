@@ -54,6 +54,11 @@ router.post('/interims', repondre(req => interims.creer(req.body, req.user.id)))
 router.put('/interims/:id', repondre(req => interims.modifier(req.params.id, req.body, req.user.id)));
 router.post('/interims/:id/arreter', repondre(req => interims.arreter(req.params.id, req.user.id)));
 
+// ── Decorations de fetes : periode, message, activation
+const decorations = require('../services/decorations.service');
+router.get('/decorations', repondre(() => decorations.lister()));
+router.put('/decorations/:code', repondre(req => decorations.modifier(req.params.code, req.body, req.user.id)));
+
 // ── Journal d'audit
 router.get('/journal', async (req, res) => {
   try { res.json(await journal.rechercher(req.query)); } catch (e) { sendError(res, e); }
