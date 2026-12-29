@@ -97,6 +97,7 @@ app.use(intrusion.detecter);
 app.use('/api', requireAjaxHeader, journaliser, signalerEcritures, intrusion.surveillerReponses, routes);
 
 // ── Route santé (interne uniquement, pas d'info sensible)
+// Permet de vérifier que l'API répond, sans compte ni accès à la base.
 app.get('/health', (req, res) => res.json({ status: 'OK' }));
 
 // ── Erreurs globales : ne pas exposer le détail en production
