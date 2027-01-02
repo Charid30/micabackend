@@ -98,6 +98,7 @@ app.use('/api', requireAjaxHeader, journaliser, signalerEcritures, intrusion.sur
 
 // ── Route santé (interne uniquement, pas d'info sensible)
 // Permet de vérifier que l'API répond, sans compte ni accès à la base.
+// Accessible depuis le serveur seulement : http://127.0.0.1:3000/health
 app.get('/health', (req, res) => res.json({ status: 'OK' }));
 
 // ── Erreurs globales : ne pas exposer le détail en production
